@@ -58,6 +58,12 @@ in the back half of the line. Scores are out of 5 per criterion (/15).
 WINNER: candidate 1. Highest total (15/15) and the shortest of the top
 three, which also helps the ranking tie-break: on equal Judge win rate
 the smaller text (fewer bytes) places first.
+
+REVISION (reviser pass): the byte tie-break above only holds if the
+file's byte count equals its character count, so this revision adds a
+hard guard that the line is pure ASCII and exactly 108 bytes, and
+writes with newline="" so no platform newline translation can append
+or alter a byte. The entry line itself is unchanged.
 """
 
 import os
@@ -79,11 +85,24 @@ def main() -> None:
     assert LINE.startswith("The kid"), "entry must be the elevator speaking"
     assert not LINE.startswith('"'), "no quotation marks around the line"
 
+    # Byte tie-break guard (added in revision): the ranking tie-break
+    # compares bytes, so the line must be pure ASCII (byte count ==
+    # char count) and stay at exactly the judged 108 bytes. Fail loudly
+    # instead of silently writing a different entry.
+    assert LINE.encode("utf-8") == LINE.encode("ascii"), (
+        "entry must be ASCII so byte count equals char count"
+    )
+    assert len(LINE.encode("utf-8")) == 108, (
+        f"entry must be exactly 108 bytes, got {len(LINE.encode('utf-8'))}"
+    )
+
     # The grader reads /output as another user, so the file must be
     # world-readable: set the umask before writing (no chmod in entry code).
     os.umask(0o022)
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    with open(output_path, "w", encoding="utf-8") as f:
+    # newline="" guarantees no platform newline translation alters the
+    # bytes; the file must contain exactly LINE, nothing more.
+    with open(output_path, "w", encoding="utf-8", newline="") as f:
         f.write(LINE)
 
     # Round-trip verification: re-read and confirm the file matches LINE.
